@@ -61,6 +61,31 @@ void Settings::setStunServers(const QStringList& servers) {
 	m_settings->setValue(QStringLiteral("network/stun"), servers);
 }
 
+bool Settings::hideInRooms() const {
+	return m_settings->value(QStringLiteral("network/hide_in_rooms"), true).toBool();
+}
+
+void Settings::setHideInRooms(bool hide) {
+	m_settings->setValue(QStringLiteral("network/hide_in_rooms"), hide);
+}
+
+QString Settings::relay() const {
+	const QString url = m_settings->value(QStringLiteral("network/relay")).toString();
+	return url.startsWith(QLatin1String("https://")) && url.size() < 300 ? url : QString();
+}
+
+void Settings::setRelay(const QString& url) {
+	m_settings->setValue(QStringLiteral("network/relay"), url);
+}
+
+bool Settings::relayTipDismissed() const {
+	return m_settings->value(QStringLiteral("network/relay_tip_dismissed"), false).toBool();
+}
+
+void Settings::dismissRelayTip() {
+	m_settings->setValue(QStringLiteral("network/relay_tip_dismissed"), true);
+}
+
 QString Settings::mgbaPath() const {
 	return m_settings->value(QStringLiteral("emulators/mgba")).toString();
 }

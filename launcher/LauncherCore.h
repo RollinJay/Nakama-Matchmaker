@@ -2,6 +2,7 @@
 #pragma once
 
 #include "GameCatalog.h"
+#include "Room.h"
 
 #include <NakamaClient.h>
 
@@ -60,6 +61,23 @@ public:
 	void play(const QString& gameId);         // without a match (IKEMEN GO still gets the server profile)
 	void playOnline(const QString& gameId);   // ikemen, melonds: signed in to the launcher's server
 
+	/* A friends' room (docs/rooms.md): while the player is in one, its server takes the
+	 * place of the settings'. */
+	NetplayServers::Room* friends() { return &m_friends; }
+	bool inFriendsRoom() const { return m_friends.port() != 0; }
+	QString playerName() const;
+	/* For matches: the settings', or the room's (NetplayServers::Room::match). */
+	QStringList stunServers() const;
+	/* Whether the player hides their address in rooms (NetplayServers::Room::setHidden). */
+	bool hideInRooms() const;
+	void setHideInRooms(bool);
+	/* The player's own relay for rooms (NetplayServers::Room::setRelay), or empty. */
+	QString relay() const;
+	void setRelay(const QString&);
+	bool relayTipDismissed() const;
+	void dismissRelayTip();
+	bool mayChangeRoom() const { return m_state != State::Playing; }
+
 signals:
 	void stateChanged(LauncherCore::State);
 	void status(const QString& text);
@@ -71,6 +89,12 @@ signals:
 
 private:
 	void setState(State);
+	/* The server to sign in to and the account's device id on it: the settings', or the
+	 * friends' room's. */
+	NetplayOnline::ServerConfig server() const;
+	QString deviceId() const;
+	void onRoomOpened();
+	void onRoomClosed();
 	void onMatched(const NetplayOnline::Matched&);
 	/* Hands the match to the emulator (NETPLAY_CONNECT), with a session of this account. */
 	void startMatch(const NetplayOnline::Matched&, const NetplayOnline::Session&);
@@ -99,6 +123,9 @@ private:
 	Community m_community;
 	// signs in again when a match is found, for a new session that the emulator gets
 	std::unique_ptr<NetplayOnline::NakamaClient> m_fresh;
+	NetplayServers::Room m_friends;
+	QString m_roomDevice;    // the account's device id in the room; empty when in none
+	bool m_wasOnline = false;   // on the settings' server, before the room
 };
 
 Q_DECLARE_METATYPE(LauncherCore::State)

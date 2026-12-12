@@ -44,6 +44,12 @@ if(BUILD_LAUNCHER)
 		LeaderboardDialog.h
 		RankedPanel.cpp
 		RankedPanel.h
+		RelayDialog.cpp
+		RelayDialog.h
+		Room.cpp
+		Room.h
+		RoomDialog.cpp
+		RoomDialog.h
 		ServersWindow.cpp
 		ServersWindow.h
 		Settings.cpp
@@ -57,6 +63,14 @@ if(BUILD_LAUNCHER)
 	target_link_libraries(nakama-matchmaker nakama-matchmaker-servers netplay-online ${NETPLAY_ONLINE_QT}::Widgets)
 	copy_server_modules(nakama-matchmaker)
 	install(TARGETS nakama-matchmaker RUNTIME DESTINATION bin)
+
+	# nakama-room, which makes the rooms (docs/rooms.md), goes next to the launcher
+	set(NAKAMA_ROOM "" CACHE FILEPATH "The program nakama-room, built from the IKEMEN GO fork's nakama/room")
+	if(NAKAMA_ROOM)
+		add_custom_command(TARGET nakama-matchmaker POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different ${NAKAMA_ROOM} $<TARGET_FILE_DIR:nakama-matchmaker>)
+		install(PROGRAMS ${NAKAMA_ROOM} DESTINATION bin)
+	endif()
 endif()
 
 if(BUILD_SERVER)

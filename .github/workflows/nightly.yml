@@ -80,6 +80,31 @@ jobs:
         # usr/bin/nakama-matchmaker, usr/bin/nakama-matchmaker-server and
         # usr/share/nakama-matchmaker/server-modules
         run: DESTDIR="$PWD/stage" cmake --install build
+      - name: Check out the IKEMEN GO fork, whose nakama-room makes the friends' rooms
+        uses: actions/checkout@v6
+        with:
+          repository: RollinJay/IkemenGo-Nakama
+          path: ikemen-go
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Build nakama-room
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p room
+          # Until the fork's default branch has it, the package goes without: its rooms
+          # then say that the program is missing
+          if [ -d ikemen-go/nakama/room ]; then
+            out="$PWD/room"
+            cd ikemen-go/nakama/room
+            # -mod=mod: the sums of the modules that only Windows builds with are not in
+            # go.sum; Go's checksum database checks them
+            CGO_ENABLED=0 go build -mod=mod -trimpath -o "$out/" ./cmd/nakama-room
+          else
+            echo "::warning::The IKEMEN GO fork has no nakama/room: no friends' rooms in this build"
+          fi
       - name: Fetch AppImage tools
         run: |
           wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
@@ -113,6 +138,8 @@ jobs:
           set -euo pipefail
           mkdir -p AppDir/usr/bin AppDir/usr/share
           cp stage/usr/bin/nakama-matchmaker AppDir/usr/bin/
+          # In libexec, which linuxdeploy leaves alone: it is a static program
+          if [ -f room/nakama-room ]; then install -D -m 755 room/nakama-room AppDir/usr/libexec/nakama-room; fi
           cp -R stage/usr/share/nakama-matchmaker AppDir/usr/share/
           cat > nakama-matchmaker.desktop <<'EOF'
           [Desktop Entry]
@@ -196,6 +223,31 @@ jobs:
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TOOLS=OFF "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
       - name: Build
         run: cmake --build build
+      - name: Check out the IKEMEN GO fork, whose nakama-room makes the friends' rooms
+        uses: actions/checkout@v6
+        with:
+          repository: RollinJay/IkemenGo-Nakama
+          path: ikemen-go
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Build nakama-room
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p room
+          # Until the fork's default branch has it, the package goes without: its rooms
+          # then say that the program is missing
+          if [ -d ikemen-go/nakama/room ]; then
+            out="$PWD/room"
+            cd ikemen-go/nakama/room
+            # -mod=mod: the sums of the modules that only Windows builds with are not in
+            # go.sum; Go's checksum database checks them
+            CGO_ENABLED=0 go build -mod=mod -trimpath -o "$out/" ./cmd/nakama-room
+          else
+            echo "::warning::The IKEMEN GO fork has no nakama/room: no friends' rooms in this build"
+          fi
       - name: Package
         # Both programs, their Qt DLLs and plugins, the Visual C++ runtime, and the
         # server modules next to the programs, where they look for them first
@@ -206,6 +258,7 @@ jobs:
           $out = 'dist\nakama-matchmaker'
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item stage\bin\nakama-matchmaker.exe, stage\bin\nakama-matchmaker-server.exe $out
+          if (Test-Path room\nakama-room.exe) { Copy-Item room\nakama-room.exe $out }
           Copy-Item -Recurse stage\share\nakama-matchmaker\server-modules "$out\server-modules"
           foreach ($exe in 'nakama-matchmaker.exe', 'nakama-matchmaker-server.exe') {
             windeployqt --release --no-translations --no-opengl-sw --no-compiler-runtime "$out\$exe"
@@ -267,6 +320,31 @@ jobs:
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TOOLS=OFF -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase)"
       - name: Build
         run: cmake --build build
+      - name: Check out the IKEMEN GO fork, whose nakama-room makes the friends' rooms
+        uses: actions/checkout@v6
+        with:
+          repository: RollinJay/IkemenGo-Nakama
+          path: ikemen-go
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Build nakama-room
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p room
+          # Until the fork's default branch has it, the package goes without: its rooms
+          # then say that the program is missing
+          if [ -d ikemen-go/nakama/room ]; then
+            out="$PWD/room"
+            cd ikemen-go/nakama/room
+            # -mod=mod: the sums of the modules that only Windows builds with are not in
+            # go.sum; Go's checksum database checks them
+            CGO_ENABLED=0 go build -mod=mod -trimpath -o "$out/" ./cmd/nakama-room
+          else
+            echo "::warning::The IKEMEN GO fork has no nakama/room: no friends' rooms in this build"
+          fi
       - name: Package
         # The launcher as an app, with the server program beside it in Contents/MacOS
         # and the server modules in Contents/Resources, where both programs look for
@@ -277,6 +355,7 @@ jobs:
           app="dist/Nakama Matchmaker.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp stage/bin/nakama-matchmaker stage/bin/nakama-matchmaker-server "$app/Contents/MacOS/"
+          if [ -f room/nakama-room ]; then cp room/nakama-room "$app/Contents/MacOS/"; fi
           cp -R stage/share/nakama-matchmaker/server-modules "$app/Contents/Resources/"
           cat > "$app/Contents/Info.plist" <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>

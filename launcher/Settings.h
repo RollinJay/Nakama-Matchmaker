@@ -29,6 +29,15 @@ public:
 
 	QStringList stunServers() const;
 	void setStunServers(const QStringList&);
+	/* Whether rooms never connect directly (NetplayServers::Room::setHidden). */
+	bool hideInRooms() const;
+	void setHideInRooms(bool);
+	/* The player's own relay for rooms (NetplayServers::RelayDialog), or empty. */
+	QString relay() const;
+	void setRelay(const QString&);
+	/* Whether the player said no to being asked to set one up. */
+	bool relayTipDismissed() const;
+	void dismissRelayTip();
 
 	QString mgbaPath() const;
 	void setMgbaPath(const QString&);
