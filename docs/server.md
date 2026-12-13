@@ -23,7 +23,7 @@ The emulators' matches use the `unranked` mode, so the IKEMEN GO modules' rating
 ## Setting it up
 
 1. Install Nakama 3 and its database (PostgreSQL or CockroachDB) as [Heroic Labs' documentation](https://heroiclabs.com/docs/nakama/getting-started/install/) describes. The launcher was tested with Nakama 3.41.0 on PostgreSQL 16.
-2. Copy the Lua modules from the IKEMEN GO fork (`nakama/modules/*.lua` in [RollinJay/IkemenGo-Nakama](https://github.com/RollinJay/IkemenGo-Nakama)) into the server's runtime folder (`--runtime.path`, or `data/modules` by default). For the melonDS fork's players, add its `src/net/rollback/server/melonds_channel.lua` ([RollinJay/melonDS-test](https://github.com/RollinJay/melonDS-test)). Copies of all of them are in this repository's `server/modules`.
+2. Copy the Lua modules from the IKEMEN GO fork (`nakama/modules/*.lua` in [RollinJay/IkemenGo-Nakama](https://github.com/RollinJay/IkemenGo-Nakama)) into the server's runtime folder (`--runtime.path`, or `data/modules` by default). For the melonDS fork's players, add its `src/net/rollback/server/melonds_channel.lua` ([RollinJay/melonDS-Nakama](https://github.com/RollinJay/melonDS-Nakama)). Copies of all of them are in this repository's `server/modules`.
 3. Start Nakama with the settings below.
 
 | Setting | Value | Why |
