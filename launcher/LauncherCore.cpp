@@ -5,12 +5,15 @@
 
 #include <ConnectInfo.h>
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageAuthenticationCode>
 
 using namespace NetplayOnline;
 
@@ -25,10 +28,97 @@ LauncherCore::LauncherCore(Settings* settings, GameCatalog* catalog, QObject* pa
 			m_client->ping();
 		}
 	});
+	connect(&m_friends, &NetplayServers::Room::opened, this, &LauncherCore::onRoomOpened);
+	connect(&m_friends, &NetplayServers::Room::closed, this, &LauncherCore::onRoomClosed);
+	m_friends.setHidden(m_settings->hideInRooms());
+	m_friends.setRelay(m_settings->relay());
+	// the room says goodbye while the application can still wait for it
+	connect(qApp, &QCoreApplication::aboutToQuit, &m_friends, &NetplayServers::Room::leave);
+}
+
+ServerConfig LauncherCore::server() const {
+	if (!inFriendsRoom()) {
+		return m_settings->server();
+	}
+	ServerConfig s;
+	s.host = QStringLiteral("127.0.0.1");
+	s.port = m_friends.port();
+	s.serverKey = m_friends.key();
+	s.ssl = false;
+	return s;
+}
+
+QString LauncherCore::deviceId() const {
+	return inFriendsRoom() ? m_roomDevice : m_settings->deviceId();
+}
+
+QStringList LauncherCore::stunServers() const {
+	// in a room, the players see each other's addresses in it and no others
+	return inFriendsRoom() ? QStringList(m_friends.match()) : m_settings->stunServers();
+}
+
+bool LauncherCore::hideInRooms() const {
+	return m_settings->hideInRooms();
+}
+
+void LauncherCore::setHideInRooms(bool hide) {
+	m_settings->setHideInRooms(hide);
+	m_friends.setHidden(hide);
+}
+
+QString LauncherCore::relay() const {
+	return m_settings->relay();
+}
+
+void LauncherCore::setRelay(const QString& url) {
+	m_settings->setRelay(url);
+	m_friends.setRelay(url);
+}
+
+bool LauncherCore::relayTipDismissed() const {
+	return m_settings->relayTipDismissed();
+}
+
+void LauncherCore::dismissRelayTip() {
+	m_settings->dismissRelayTip();
+}
+
+QString LauncherCore::playerName() const {
+	return m_settings->name();
+}
+
+void LauncherCore::onRoomOpened() {
+	if (m_roomDevice.isEmpty()) {
+		m_wasOnline = m_state != State::SignedOut;
+	}
+	// The player's account in the room is the code's: the room's host, who runs its server,
+	// learns nothing that opens their accounts elsewhere, and they come back as themselves.
+	QByteArray code = m_friends.code().section(QLatin1Char('@'), 0, 0).toLatin1();
+	m_roomDevice = QString::fromLatin1(QMessageAuthenticationCode::hash(QByteArray("nakama-room/v1 ") + code, m_settings->deviceId().toUtf8(),
+	                                                                     QCryptographicHash::Sha256).toHex().left(40));
+	if (m_state == State::Playing) {
+		return;   // the game goes on; Sign in afterwards
+	}
+	signOut();
+	signIn();
+}
+
+void LauncherCore::onRoomClosed() {
+	if (m_roomDevice.isEmpty()) {
+		return;   // it never opened
+	}
+	m_roomDevice.clear();
+	signOut();
+	if (m_wasOnline && m_state == State::SignedOut) {
+		signIn();   // where the player was before
+	}
+	m_wasOnline = false;
 }
 
 LauncherCore::~LauncherCore() {
-	// the client and the game outlive the members their handlers use while this is destroyed
+	// the client, the game and the room outlive the members their handlers use while this is
+	// destroyed
+	m_friends.disconnect(this);
 	if (m_process) {
 		m_process->disconnect(this);
 	}
@@ -86,7 +176,11 @@ void LauncherCore::signIn() {
 	if (m_state != State::SignedOut) {
 		return;
 	}
-	m_client.reset(new NakamaClient(m_settings->server()));
+	if (m_friends.active() && m_friends.state() != NetplayServers::Room::State::Open) {
+		emit status(tr("The room is not open yet."));
+		return;
+	}
+	m_client.reset(new NakamaClient(server()));
 	NakamaClient* client = m_client.get();
 	connect(client, &NakamaClient::failed, this, [this](const QString& error) {
 		emit status(tr("Sign-in failed: %1").arg(error));
@@ -181,8 +275,8 @@ void LauncherCore::signIn() {
 		Q_UNUSED(ms);
 	});
 	setState(State::SigningIn);
-	emit status(tr("Signing in to %1...").arg(m_settings->server().host));
-	client->authenticateDevice(m_settings->deviceId(), m_settings->name());
+	emit status(inFriendsRoom() ? tr("Entering the room...") : tr("Signing in to %1...").arg(server().host));
+	client->authenticateDevice(deviceId(), m_settings->name());
 }
 
 void LauncherCore::signOut() {
@@ -284,7 +378,7 @@ void LauncherCore::onMatched(const Matched& matched) {
 	// itself. The launcher's own session can be older than its refresh token, which expires
 	// an hour after the session began on Nakama's default settings, and the emulator could
 	// not refresh it: the launcher signs in again for a new session.
-	m_fresh.reset(new NakamaClient(m_settings->server()));
+	m_fresh.reset(new NakamaClient(server()));
 	NakamaClient* fresh = m_fresh.get();
 	connect(fresh, &NakamaClient::signedIn, this, [this, fresh, matched]() {
 		Session session = fresh->session();
@@ -298,7 +392,7 @@ void LauncherCore::onMatched(const Matched& matched) {
 			startMatch(matched, m_client->session());
 		}
 	});
-	fresh->authenticateDevice(m_settings->deviceId());
+	fresh->authenticateDevice(deviceId());
 }
 
 void LauncherCore::startMatch(const Matched& matched, const Session& session) {
@@ -307,7 +401,7 @@ void LauncherCore::startMatch(const Matched& matched, const Session& session) {
 		return;   // cancelled, or signed out, meanwhile
 	}
 	ConnectInfo info;
-	info.server = m_settings->server();
+	info.server = server();
 	info.token = session.token;
 	info.refreshToken = session.refreshToken;
 	info.matchId = matched.matchId;
@@ -319,7 +413,7 @@ void LauncherCore::startMatch(const Matched& matched, const Session& session) {
 	info.kind = game->kind;
 	info.profile = game->profile;
 	info.identity = m_matchIdentity;
-	info.stunServers = m_settings->stunServers();
+	info.stunServers = stunServers();
 	std::unique_ptr<QTemporaryDir> handoff(new QTemporaryDir);
 	QString path = handoff->filePath(QStringLiteral("match.json"));
 	QString error;
@@ -403,7 +497,7 @@ std::unique_ptr<QTemporaryDir> LauncherCore::writeServerProfile(const Game& game
 		return nullptr;
 	}
 	*path = dir->filePath(QStringLiteral("servers.json"));
-	NetplayOnline::ServerConfig server = m_settings->server();
+	NetplayOnline::ServerConfig server = this->server();
 	QJsonObject profile {
 		{ QStringLiteral("id"), QStringLiteral("launcher") },
 		{ QStringLiteral("name"), QStringLiteral("Nakama Matchmaker") },
@@ -412,9 +506,9 @@ std::unique_ptr<QTemporaryDir> LauncherCore::writeServerProfile(const Game& game
 		{ QStringLiteral("server_key"), server.serverKey },
 		{ QStringLiteral("ssl"), server.ssl },
 		{ QStringLiteral("status"), true },
-		{ QStringLiteral("device_id"), m_settings->deviceId() },
+		{ QStringLiteral("device_id"), deviceId() },
 		{ QStringLiteral("username"), m_settings->name() },
-		{ QStringLiteral("stun_servers"), QJsonArray::fromStringList(m_settings->stunServers()) },
+		{ QStringLiteral("stun_servers"), QJsonArray::fromStringList(stunServers()) },
 	};
 	if (game.kind == QLatin1String("ikemen")) {
 		profile.insert(QStringLiteral("game"), game.ikemenGame);

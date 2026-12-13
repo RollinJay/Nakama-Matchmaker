@@ -4,6 +4,7 @@
 #include "GameCatalog.h"
 #include "GameDialog.h"
 #include "LeaderboardDialog.h"
+#include "RoomDialog.h"
 #include "ServerManager.h"
 #include "ServersWindow.h"
 #include "Settings.h"
@@ -33,6 +34,7 @@ const char* const STYLE =
 	"QLabel#heading { color: #2ee6d6; font-weight: bold; }"
 	"QLabel#gameTitle { color: #ffffff; font-weight: bold; font-size: 18px; }"
 	"QLabel#dim { color: #9a92b0; }"
+	"QLabel#slow { color: #ffb347; font-weight: bold; }"
 	"QListWidget { background: transparent; color: #e8e4f0; border: none; }"
 	"QListWidget::item { padding: 6px 4px; }"
 	"QListWidget::item:selected { background: #3a3150; color: #ffffff; }"
@@ -116,6 +118,10 @@ LauncherWindow::LauncherWindow(Settings* settings, GameCatalog* catalog, Launche
 		}
 	});
 	topLayout->addWidget(m_signIn);
+	m_roomButton = new QPushButton(tr("Play with friends"));
+	m_roomButton->setToolTip(tr("Open a private room for your friends, or go into theirs: it needs no other server"));
+	connect(m_roomButton, &QPushButton::clicked, this, &LauncherWindow::openRoom);
+	topLayout->addWidget(m_roomButton);
 	m_serversButton = new QPushButton(tr("Servers"));
 	m_serversButton->setToolTip(tr("Run Nakama servers for IKEMEN GO, GBA and DS communities"));
 	connect(m_serversButton, &QPushButton::clicked, this, &LauncherWindow::openServers);
@@ -219,6 +225,13 @@ LauncherWindow::LauncherWindow(Settings* settings, GameCatalog* catalog, Launche
 	bottom->setObjectName("statusbar");
 	QHBoxLayout* bottomLayout = new QHBoxLayout(bottom);
 	bottomLayout->setContentsMargins(14, 6, 14, 6);
+	m_slow = new QLabel;
+	m_slow->setObjectName("slow");
+	m_slow->setTextFormat(Qt::PlainText);
+	m_slow->setWordWrap(true);
+	m_slow->setContentsMargins(14, 6, 14, 0);
+	m_slow->hide();
+	rows->addWidget(m_slow);
 	m_status = new QLabel;
 	m_status->setObjectName("dim");
 	m_status->setTextFormat(Qt::PlainText);
@@ -242,6 +255,7 @@ LauncherWindow::LauncherWindow(Settings* settings, GameCatalog* catalog, Launche
 			appendChat(m_core->community().title, m_core->community().message);
 		}
 	});
+	connect(m_core->friends(), &NetplayServers::Room::changed, this, &LauncherWindow::updateState);
 	m_status->setText(tr("Not signed in."));
 	reloadGames();
 	updateState();
@@ -255,6 +269,23 @@ void LauncherWindow::openServers() {
 	m_serversWindow->show();
 	m_serversWindow->raise();
 	m_serversWindow->activateWindow();
+}
+
+void LauncherWindow::openRoom() {
+	// the room's players see the name
+	if (m_settings->name().trimmed().size() < 2) {
+		openSettings();
+		if (m_settings->name().trimmed().size() < 2) {
+			return;
+		}
+	}
+	if (!m_roomDialog) {
+		m_roomDialog = new RoomDialog(m_core, [this]() { return m_catalog->find(selectedGame()); }, this);
+	}
+	m_roomDialog->refresh();
+	m_roomDialog->show();
+	m_roomDialog->raise();
+	m_roomDialog->activateWindow();
 }
 
 void LauncherWindow::openLeaderboard() {
@@ -292,6 +323,12 @@ void LauncherWindow::closeEvent(QCloseEvent* event) {
 	QStringList running = m_servers->active();
 	if (!running.isEmpty() &&
 	    QMessageBox::question(this, tr("Quit"), tr("Servers are running (%1). Closing the launcher stops them.").arg(running.join(QStringLiteral(", "))),
+	                          QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Close) {
+		event->ignore();
+		return;
+	}
+	if (m_core->friends()->hosting() && m_core->friends()->guests() > 0 &&
+	    QMessageBox::question(this, tr("Quit"), tr("Friends are in your room. Closing the launcher closes it."),
 	                          QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Close) {
 		event->ignore();
 		return;
@@ -376,7 +413,19 @@ void LauncherWindow::updateState() {
 	const Game* game = m_catalog->find(selectedGame());
 	m_signIn->setText(state == LauncherCore::State::SignedOut ? tr("Sign in") : tr("Sign out"));
 	m_signIn->setEnabled(state != LauncherCore::State::SigningIn && state != LauncherCore::State::Playing);
-	m_account->setText(state == LauncherCore::State::SignedOut ? tr("Not signed in") : m_settings->name());
+	NetplayServers::Room* room = m_core->friends();
+	m_slow->setText(room->slow());
+	m_slow->setVisible(!room->slow().isEmpty());
+	m_account->setTextFormat(Qt::PlainText);
+	if (m_core->inFriendsRoom()) {
+		m_account->setText(tr("%1, in %2").arg(m_settings->name(), room->name()));
+	} else {
+		m_account->setText(state == LauncherCore::State::SignedOut ? tr("Not signed in") : m_settings->name());
+	}
+	m_roomButton->setText(room->active() ? tr("Your room") : tr("Play with friends"));
+	if (m_roomDialog) {
+		m_roomDialog->refresh();
+	}
 	m_find->setEnabled(online && game);
 	// IKEMEN GO makes its own matches: its one online button starts it with the server
 	m_find->setText(game && !game->matchesInLauncher() ? tr("Play online") : tr("Find a match"));

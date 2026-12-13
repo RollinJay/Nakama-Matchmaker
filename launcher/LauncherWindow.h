@@ -13,6 +13,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTextEdit;
+class RoomDialog;
 class ServerManager;
 class ServersWindow;
 class Settings;
@@ -43,6 +44,7 @@ private:
 	void openServers();
 	void updateServers();
 	void openLeaderboard();
+	void openRoom();
 
 	Settings* m_settings;
 	GameCatalog* m_catalog;
@@ -54,6 +56,8 @@ private:
 	QLabel* m_account = nullptr;
 	QPushButton* m_signIn = nullptr;
 	QPushButton* m_serversButton = nullptr;
+	QPushButton* m_roomButton = nullptr;
+	RoomDialog* m_roomDialog = nullptr;
 	QListWidget* m_games = nullptr;
 	QLabel* m_gameTitle = nullptr;
 	QLabel* m_gameInfo = nullptr;
@@ -67,4 +71,5 @@ private:
 	QListWidget* m_members = nullptr;
 	QLabel* m_membersTitle = nullptr;
 	QLabel* m_status = nullptr;
+	QLabel* m_slow = nullptr;
 };
